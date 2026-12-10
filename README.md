@@ -145,6 +145,8 @@ With pnpm, Yarn or Bun use their commands instead (`pnpm build`, `yarn build`, `
 | `BUILD_CMD` | `` | Runs on every start after the install, e.g. `npm run build`. Empty = no build |
 | `APP_MODE` | `server` | `server`: your app runs its own server behind nginx. `static`: nginx serves `STATIC_DIR` |
 | `STATIC_DIR` | `dist` | Build output inside `app/` that nginx serves in static mode |
+| `STATIC_FALLBACK` | `spa` | Static mode: `spa` = unknown paths get `index.html`, `404` = they get your `404.html` with status 404 |
+| `STATIC_CACHE_DIRS` | `` | Static mode: folders with hashed file names that browsers may cache for a year, e.g. `assets` |
 | `NODE_PORT` | `3000` | Internal port of your app behind nginx (passed as `PORT`) |
 | `NGINX_STATUS` | `1` | `0`: no nginx, your app listens on the server port itself |
 | `NODE_INSTALL` | `1` | Install the dependencies on startup |
@@ -160,7 +162,8 @@ With pnpm, Yarn or Bun use their commands instead (`pnpm build`, `yarn build`, `
 |----------|---------|-------------|
 | `AUTOUPDATE_STATUS` | `1` | Enable auto-update checking |
 | `AUTOUPDATE_FORCE` | `1` | Apply updates automatically (enabled by default) |
-| `GIT_STATUS` | `0` | Run `git pull` in `app/` on every start |
+| `GIT_STATUS` | `0` | Update `app/` from Git on every start |
+| `GIT_RESET` | `0` | `1`: match the remote branch exactly, also after a force push (discards local changes to tracked files) |
 | `CRON_STATUS` | `0` | Enable the cron engine |
 | `CRON_CONFIG_FILE` | `/home/container/crontab` | Path to your crontab |
 | `CERTBOT_STATUS` | `0` | Request a Let's Encrypt certificate on startup |
@@ -214,10 +217,13 @@ If the app doesn't listen on its port within 60 seconds, the console shows a war
 
 Single page applications and static site generators don't need a Node.js process at runtime. Set `APP_MODE` to `static`:
 
-- On every start the dependencies are installed and `BUILD_CMD` builds your site
+- On every start the dependencies are installed and `BUILD_CMD` builds your site. If the install or the build fails, the previous build stays online
 - nginx serves `app/<STATIC_DIR>`, for example `app/dist`
 - Clean URLs work: `/about` serves `about.html` if it exists
-- Unknown paths fall back to `/index.html`, so client-side routing works on deep links and reloads
+- Unknown paths fall back to `/index.html`, so client-side routing works on deep links and reloads. Missing files (scripts, stylesheets, images, ...) get a real 404 instead, for example an old `/assets/index-1a2b3c4d.js` that a browser tab from before the last deploy still asks for
+- Static site generators with their own `404.html` (Astro, VitePress, Docusaurus, Next.js export, ...): set `STATIC_FALLBACK` to `404`, then unknown paths get that page with status 404
+- HTML is sent with `Cache-Control: no-cache`, so browsers check for a new version on every visit and don't keep an old `index.html` after a deploy. If your server block has its own `expires` or `Cache-Control` rules, those are used instead
+- Folders whose file names contain a content hash can be cached by browsers for a year: put them into `STATIC_CACHE_DIRS`, e.g. `assets` (Vite, VitePress, Docusaurus), `_astro` (Astro), `_nuxt` (Nuxt) or `_next/static` (Next.js export). Only list folders where every file has a hash in its name
 
 <br>
 
@@ -272,7 +278,8 @@ The egg includes an intelligent auto-update system that keeps your installation 
 
 - Put your repository URL into `GIT_REPO`. On installation it is cloned into `app/`
 - For private repositories also set `USERNAME` and `ACCESS_TOKEN` (a personal access token), and `GIT_BRANCH` if you don't want the default branch
-- Set `GIT_STATUS` to `1` to run `git pull` in `app/` on every start, before the dependencies are installed and the app is built
+- Set `GIT_STATUS` to `1` to update `app/` on every start, before the dependencies are installed and the app is built. It follows `GIT_BRANCH` (or the branch that is checked out) and only fast-forwards, it never creates merge commits
+- After a force push the update fails and the server starts with the current code. Set `GIT_RESET` to `1` to always match the remote branch exactly: local commits and changes to tracked files in `app/` are discarded, untracked files like `.env`, `node_modules/` and the build output stay
 - Reinstalling the server updates `app/` instead of deleting it. The unchanged example app is replaced with your repository. If `app/` contains a different repository or your own files without Git, the installer leaves it untouched and stops with an error
 - If the lockfile is out of sync, the dependencies are installed anyway, but the lockfile in `app/` stays as it is in your repository, so `git pull` keeps working (see [modules/node](modules/node/README.md))
 

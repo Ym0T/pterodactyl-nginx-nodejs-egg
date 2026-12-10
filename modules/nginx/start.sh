@@ -33,6 +33,10 @@ NGINX_STATUS="${NGINX_STATUS:-true}"
 STARTUP_CMD="${STARTUP_CMD:-npm start}"
 NODE_PORT="${NODE_PORT:-3000}"
 STATIC_DIR="${STATIC_DIR:-dist}"
+STATIC_FALLBACK="${STATIC_FALLBACK:-spa}"
+STATIC_FALLBACK="${STATIC_FALLBACK,,}"
+STATIC_CACHE_DIRS="${STATIC_CACHE_DIRS:-}"
+HTML_CACHE_NOTE=""
 SERVER_PORT="${SERVER_PORT:-}"
 APP_START_TIMEOUT="${APP_START_TIMEOUT:-60}"
 STOP_TIMEOUT="${STOP_TIMEOUT:-25}"
@@ -90,6 +94,24 @@ if [[ "$APP_MODE" == "static" ]]; then
     echo -e "${YELLOW}[Startup] WARNING: ${STATIC_ROOT}/index.html not found.${NC}"
     echo -e "${YELLOW}[Startup] Check STATIC_DIR and that BUILD_CMD builds into that folder.${NC}"
   fi
+
+  case "$STATIC_FALLBACK" in
+    spa|404) ;;
+    *) fail "STATIC_FALLBACK must be 'spa' or '404', not '${STATIC_FALLBACK}'." ;;
+  esac
+
+  # Folders whose files may be cached for a year (comma or space separated).
+  # read -a splits without expanding wildcards.
+  CACHE_DIRS=()
+  read -r -a cache_entries <<< "${STATIC_CACHE_DIRS//[,$'\r']/ }"
+  for dir in "${cache_entries[@]}"; do
+    dir="${dir#/}"
+    dir="${dir%/}"
+    [[ -n "$dir" ]] || continue
+    [[ "$dir" =~ ^[A-Za-z0-9._/-]+$ && "$dir" != *..* ]] \
+      || fail "STATIC_CACHE_DIRS: '${dir}' may only contain letters, digits, '.', '_', '-' and '/', and no '..'."
+    [[ " ${CACHE_DIRS[*]} " == *" ${dir} "* ]] || CACHE_DIRS+=("$dir")
+  done
 fi
 
 # ============================================================================
@@ -122,10 +144,43 @@ if $USE_NGINX; then
     snippet="${SNIPPETS_DIR}/node-static.conf"
     [[ -f "$snippet" ]] || fail "${snippet} not found. Reinstall the server to restore it."
     echo "# Generated on every start by modules/nginx/start.sh. Static mode, no upstream." > "$UPSTREAM_CONF"
-    sed "s|__STATIC_ROOT__|${STATIC_ROOT}|g" "$snippet" > "$MODE_CONF"
+    sed -e "s|__STATIC_ROOT__|${STATIC_ROOT}|g" \
+      -e "s|__STATIC_FALLBACK__|@static_${STATIC_FALLBACK}|g" "$snippet" > "$MODE_CONF"
+    # HTML gets "no-cache" through the $static_expires map in nginx/nginx.conf. Left out if
+    # that map is missing (an own or older nginx.conf, e.g. restored from an update backup),
+    # or if nginx/conf.d has own expires or Cache-Control rules: those win, and an own
+    # "expires" in the server block doesn't clash with ours.
+    if ! grep -qsE '^[^#]*map[[:space:]].*\$static_expires' "$NGINX_CONF"; then
+      sed -i '/^expires \$static_expires;/d' "$MODE_CONF"
+      HTML_CACHE_NOTE="nginx.conf has no \$static_expires map (own or older nginx.conf?), HTML caching is left unchanged"
+    elif grep -qsiE '^[^#]*(expires|cache-control)' "${NGINX_PREFIX}/nginx/conf.d/"*.conf; then
+      sed -i '/^expires \$static_expires;/d' "$MODE_CONF"
+      HTML_CACHE_NOTE="Own expires/Cache-Control rules found, HTML caching is left to them"
+    fi
+    for dir in "${CACHE_DIRS[@]}"; do
+      cat >> "$MODE_CONF" <<EOF
+
+# STATIC_CACHE_DIRS: the files in /${dir}/ have a content hash in their name, so browsers may keep them for a year
+location /${dir}/ {
+    try_files \$uri =404;
+    expires 1y;
+}
+EOF
+    done
   fi
 
-  if ! test_output=$(nginx -t -q -c "$NGINX_CONF" -p "$NGINX_PREFIX" -e /dev/stderr 2>&1); then
+  test_ok=true
+  test_output=$(nginx -t -q -c "$NGINX_CONF" -p "$NGINX_PREFIX" -e /dev/stderr 2>&1) || test_ok=false
+  # An own "expires" in a file outside nginx/conf.d clashes with ours in the server block:
+  # drop ours, the own rule wins
+  if ! $test_ok && [[ "$test_output" == *'"expires" directive is duplicate'* ]] \
+    && grep -q '^expires \$static_expires;' "$MODE_CONF" 2>/dev/null; then
+    sed -i '/^expires \$static_expires;/d' "$MODE_CONF"
+    HTML_CACHE_NOTE="Own expires/Cache-Control rules found, HTML caching is left to them"
+    test_ok=true
+    test_output=$(nginx -t -q -c "$NGINX_CONF" -p "$NGINX_PREFIX" -e /dev/stderr 2>&1) || test_ok=false
+  fi
+  if ! $test_ok; then
     echo "$test_output"
     fail "The nginx configuration is invalid, see above."
   fi
@@ -299,6 +354,14 @@ if [[ "$APP_MODE" == "server" ]]; then
 else
   start_nginx
   echo -e "${WHITE}[Startup] Static mode: serving ${STATIC_ROOT}${NC}"
+  if [[ "$STATIC_FALLBACK" == "404" ]]; then
+    echo -e "${WHITE}[Startup] Unknown paths: 404.html with status 404 (STATIC_FALLBACK=404)${NC}"
+  else
+    echo -e "${WHITE}[Startup] Unknown paths: index.html for client-side routing (STATIC_FALLBACK=spa)${NC}"
+  fi
+  (( ${#CACHE_DIRS[@]} == 0 )) \
+    || echo -e "${WHITE}[Startup] Cached for a year: ${CACHE_DIRS[*]/#//}${NC}"
+  [[ -z "$HTML_CACHE_NOTE" ]] || echo -e "${WHITE}[Startup] ${HTML_CACHE_NOTE}${NC}"
   sleep 1
 fi
 

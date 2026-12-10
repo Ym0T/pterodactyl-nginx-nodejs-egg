@@ -71,6 +71,26 @@
             "field_type": "text"
         },
         {
+            "name": "Static Fallback",
+            "description": "Only for App Mode static: what paths that don't exist get.\n\nspa = index.html, for client-side routing (React, Vue, Angular, ...). Missing files like an old script in assets\/ still get a 404.\n404 = your 404.html with status 404, for static site generators (Astro, VitePress, Docusaurus, Next.js export, ...).",
+            "env_variable": "STATIC_FALLBACK",
+            "default_value": "spa",
+            "user_viewable": true,
+            "user_editable": true,
+            "rules": "required|string|in:spa,404",
+            "field_type": "text"
+        },
+        {
+            "name": "Static Cache Folders",
+            "description": "Only for App Mode static: folders of the build output whose files have a content hash in their name, so browsers may keep them for a year. Comma or space separated, e.g. assets (Vite, VitePress, Docusaurus), _astro (Astro), _nuxt (Nuxt) or _next\/static (Next.js export). Leave empty if unsure: a file that keeps its name between builds would stay outdated in the browsers of your visitors.",
+            "env_variable": "STATIC_CACHE_DIRS",
+            "default_value": "",
+            "user_viewable": true,
+            "user_editable": true,
+            "rules": "nullable|string|max:255|regex:\/^[A-Za-z0-9._\\\/, -]*$\/",
+            "field_type": "text"
+        },
+        {
             "name": "Internal App Port",
             "description": "Port your app listens on behind nginx (passed to it as PORT). It is only reachable inside the container, so it is not an allocation. Must differ from the server port.",
             "env_variable": "NODE_PORT",
@@ -152,8 +172,18 @@
         },
         {
             "name": "Enable Git Module",
-            "description": "Set to 1 to run git pull in app\/ on every start, before the dependencies are installed and the app is built.",
+            "description": "Set to 1 to update app\/ from the Git repository on every start (Git Branch, or the branch that is checked out), before the dependencies are installed and the app is built.",
             "env_variable": "GIT_STATUS",
+            "default_value": "0",
+            "user_viewable": true,
+            "user_editable": true,
+            "rules": "required|boolean",
+            "field_type": "text"
+        },
+        {
+            "name": "Git Reset",
+            "description": "Only with the Git module.\n\n0 = fast-forward only (default). If the branch was rewritten (force push) or local changes are in the way, the server starts with the current code.\n1 = make app\/ match the remote branch exactly on every start, also after a force push. Local commits and changes to tracked files in app\/ are discarded; untracked files (.env, node_modules, build output) stay.",
+            "env_variable": "GIT_RESET",
             "default_value": "0",
             "user_viewable": true,
             "user_editable": true,

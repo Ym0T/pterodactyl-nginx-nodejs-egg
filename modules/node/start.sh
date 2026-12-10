@@ -21,8 +21,11 @@ enabled() { [[ "$1" =~ ^(true|1)$ ]]; }
 APP_DIR="${APP_DIR:-/home/container/app}"
 NODE_INSTALL="${NODE_INSTALL:-true}"
 BUILD_CMD="${BUILD_CMD:-}"
+APP_MODE="${APP_MODE:-server}"
+STATIC_DIR="${STATIC_DIR:-dist}"
 NODE_STATE_DIR="${NODE_STATE_DIR:-/home/container/.cache/node-egg}"
 INSTALL_STATE_FILE="${NODE_STATE_DIR}/install.sha256"
+BUILD_STATE_FILE="${NODE_STATE_DIR}/build.ok"
 
 if [[ ! -d "$APP_DIR" ]]; then
   echo -e "${YELLOW}[Node] ${APP_DIR} does not exist, nothing to install or build.${NC}"
@@ -172,6 +175,26 @@ run_install() {
   return "$rc"
 }
 
+# A failed install or build doesn't take the site offline while an earlier build
+# is still there: the server then starts with that build. Without one the start
+# stops, so the error doesn't go unnoticed.
+previous_build_usable() {
+  local static_root
+  if [[ "${APP_MODE,,}" == "static" ]]; then
+    # nginx only needs the files of the last build
+    if [[ "$STATIC_DIR" == /* ]]; then
+      static_root="${STATIC_DIR%/}"
+    else
+      static_root="${APP_DIR}/${STATIC_DIR%/}"
+    fi
+    [[ -f "${static_root}/index.html" ]]
+  else
+    # An earlier build succeeded. If the build tool cleaned its output folder
+    # before it failed, the app won't start and its error shows in the console.
+    [[ -n "${BUILD_CMD//[[:space:]]/}" && -f "$BUILD_STATE_FILE" ]]
+  fi
+}
+
 if ! enabled "$NODE_INSTALL"; then
   echo -e "${WHITE}[Node] Dependency install disabled (NODE_INSTALL=${NODE_INSTALL}).${NC}"
 elif [[ ! -f package.json ]]; then
@@ -205,6 +228,10 @@ else
       echo -e "${GREEN}[Node] Dependencies installed in $((SECONDS - started))s.${NC}"
     else
       echo -e "${RED}[Node] ERROR: Installing the dependencies failed, see the output above.${NC}"
+      if previous_build_usable; then
+        echo -e "${YELLOW}[Node] Skipping the build and starting with the previous build. It stays online until the install and build succeed again.${NC}"
+        exit 0
+      fi
       exit 1
     fi
   fi
@@ -219,11 +246,17 @@ if [[ -n "${BUILD_CMD//[[:space:]]/}" ]]; then
   echo -e "${WHITE}[Node] Running: ${BUILD_CMD}${NC}"
   started=$SECONDS
   if bash -c "$BUILD_CMD"; then
+    mkdir -p "$NODE_STATE_DIR"
+    touch "$BUILD_STATE_FILE"
     echo -e "${GREEN}[Node] Build finished in $((SECONDS - started))s.${NC}"
   else
     rc=$?
     echo -e "${RED}[Node] ERROR: The build command failed with exit code ${rc}, see the output above.${NC}"
-    echo -e "${RED}[Node] Fix the error or clear BUILD_CMD to start without building.${NC}"
-    exit 1
+    if previous_build_usable; then
+      echo -e "${YELLOW}[Node] Starting with the previous build. It stays online until a build succeeds again.${NC}"
+    else
+      echo -e "${RED}[Node] Fix the error or clear BUILD_CMD to start without building.${NC}"
+      exit 1
+    fi
   fi
 fi

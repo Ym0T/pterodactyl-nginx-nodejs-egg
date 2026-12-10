@@ -9,7 +9,7 @@ Installs the dependencies of your app and builds it on every start, before nginx
 - Installs exactly what the lockfile says (`npm ci`, `pnpm install --frozen-lockfile`, `yarn install --immutable`, `bun install --frozen-lockfile`)
 - Skips the install when `package.json`, the lockfile, the package manager settings and the Node.js version haven't changed
 - Installs the devDependencies even with `NODE_ENV=production`, because the build usually needs them
-- Runs your build command, a failing build stops the server start
+- Runs your build command. If the install or the build fails, the previous build stays online (see below)
 - Tools of your project (`vite`, `next`, `tsc`, ...) can be called by name in the build and start command
 
 ## Configuration
@@ -31,6 +31,16 @@ Installs the dependencies of your app and builds it on every start, before nginx
 | `package-lock.json`, `npm-shrinkwrap.json` or nothing | npm | `npm ci` (`npm install` without a lockfile) |
 
 pnpm and Yarn come through Corepack: the version from `packageManager` is downloaded on first use and cached in `/home/container/.cache`.
+
+## When the install or the build fails
+
+The error is shown in the console. Whether the server still starts depends on what is left from before:
+
+- **Static mode**: if `index.html` from an earlier build is still in `STATIC_DIR`, nginx keeps serving that build
+- **Server mode**: if a build succeeded before, the app is started with that build. Some build tools clean their output folder before they fail; then the app can't start and the console shows its error
+- **No earlier build** (first start, or nothing left of it): the start stops, as there is nothing to serve
+
+The site stays on the previous version until an install and a build succeed again.
 
 ## When the lockfile is out of sync
 
