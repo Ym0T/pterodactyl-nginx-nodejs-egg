@@ -1,0 +1,54 @@
+# HTTPS with a Let's Encrypt certificate from the certbot module.
+# Copy this file over default.conf and replace <port> and <domain>.
+server {
+  # Indented with two spaces on purpose: the panel rewrites every line that starts
+  # with four spaces and "listen" to the plain server port, which would drop "ssl".
+  # Replace <port> with your server port (e.g. 25783).
+  listen <port> ssl;
+    http2 on;
+    server_name <domain>;
+
+    set_real_ip_from 127.0.0.1;
+    set_real_ip_from 172.18.0.0/16;
+    real_ip_header CF-Connecting-IP;
+    real_ip_recursive on;
+
+    charset utf-8;
+
+    absolute_redirect off;
+    port_in_redirect off;
+
+    # allow larger uploads
+    client_max_body_size 100m;
+    client_body_timeout 120s;
+
+    # Replace <domain> with your domain
+    ssl_certificate /home/container/letsencrypt/config/live/<domain>/fullchain.pem;
+    ssl_certificate_key /home/container/letsencrypt/config/live/<domain>/privkey.pem;
+    ssl_session_cache shared:SSL:10m;
+    ssl_session_timeout 1d;
+    ssl_protocols TLSv1.2 TLSv1.3;
+    ssl_ciphers "ECDHE-ECDSA-AES128-GCM-SHA256:ECDHE-RSA-AES128-GCM-SHA256:ECDHE-ECDSA-AES256-GCM-SHA384:ECDHE-RSA-AES256-GCM-SHA384:ECDHE-ECDSA-CHACHA20-POLY1305:ECDHE-RSA-CHACHA20-POLY1305:DHE-RSA-AES128-GCM-SHA256:DHE-RSA-AES256-GCM-SHA384";
+    ssl_prefer_server_ciphers on;
+
+    # See https://hstspreload.org/ before uncommenting the line below.
+    # add_header Strict-Transport-Security "max-age=15768000; preload;";
+    add_header X-Content-Type-Options "nosniff" always;
+    add_header Referrer-Policy "same-origin" always;
+
+    # Plain http on the https port: send the browser to https
+    error_page 497 =301 https://$host:$server_port$request_uri;
+
+    # Node.js app (APP_MODE=server) or static files (APP_MODE=static), generated on startup
+    # from nginx/snippets/node-server.conf or nginx/snippets/node-static.conf
+    include /home/container/tmp/node-mode.conf;
+
+    # Hide sensitive files and directories (404 instead of 403: no console log entry per request)
+    location ~ /\.(git|svn|hg|env|ht|npmrc|yarnrc) {
+        return 404;
+    }
+
+    location ~ /(package(-lock)?\.json|npm-shrinkwrap\.json|yarn\.lock|pnpm-lock\.yaml|bun\.lockb?)$ {
+        return 404;
+    }
+}

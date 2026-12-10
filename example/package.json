@@ -1,0 +1,9 @@
+{
+  "name": "example-app",
+  "version": "1.0.0",
+  "private": true,
+  "description": "Example app of the Pterodactyl Nginx Node.js Egg. Replace it with your own.",
+  "scripts": {
+    "start": "node server.js"
+  }
+}

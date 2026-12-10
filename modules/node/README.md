@@ -1,0 +1,68 @@
+# Node.js Module
+
+Installs the dependencies of your app and builds it on every start, before nginx and the app are started.
+
+## Features
+
+- Detects the package manager: the `packageManager` field in `package.json` first, then the lockfile, otherwise npm
+- npm, pnpm and Yarn (through Corepack) and Bun are part of the image
+- Installs exactly what the lockfile says (`npm ci`, `pnpm install --frozen-lockfile`, `yarn install --immutable`, `bun install --frozen-lockfile`)
+- Skips the install when `package.json`, the lockfile, the package manager settings and the Node.js version haven't changed
+- Installs the devDependencies even with `NODE_ENV=production`, because the build usually needs them
+- Runs your build command, a failing build stops the server start
+- Tools of your project (`vite`, `next`, `tsc`, ...) can be called by name in the build and start command
+
+## Configuration
+
+| Env Variable    | Default                | Description |
+|-----------------|------------------------|-------------|
+| `NODE_INSTALL`  | `1`                    | Install the dependencies on startup |
+| `BUILD_CMD`     | ``                     | Command that builds the app, e.g. `npm run build`. Empty = no build |
+| `NODE_ENV`      | `production`           | Passed to the build and the app (not to the install, see above) |
+| `APP_DIR`       | `/home/container/app`  | Folder of your app |
+
+## Package managers
+
+| Detected by | Package manager | Install command |
+|-------------|-----------------|-----------------|
+| `"packageManager": "pnpm@..."` or `pnpm-lock.yaml` | pnpm | `pnpm install --frozen-lockfile` |
+| `"packageManager": "yarn@..."` or `yarn.lock` | Yarn 1 or Yarn 2+ | `yarn install --frozen-lockfile` / `yarn install --immutable` |
+| `"packageManager": "bun@..."`, `bun.lock` or `bun.lockb` | Bun | `bun install --frozen-lockfile` |
+| `package-lock.json`, `npm-shrinkwrap.json` or nothing | npm | `npm ci` (`npm install` without a lockfile) |
+
+pnpm and Yarn come through Corepack: the version from `packageManager` is downloaded on first use and cached in `/home/container/.cache`.
+
+## When the lockfile is out of sync
+
+If `package.json` was changed without updating the lockfile, the install from the lockfile fails. The module then retries without the lockfile check (e.g. `npm install`) and prints a warning, so the server still starts.
+
+- **App from Git** (`app/.git` exists): the lockfile in `app/` is put back as it is in your repository after the install, and a lockfile the install created without one in the repository is removed. `app/` stays identical to your repository, so `git pull` keeps working. Fix the lockfile in your repository: run the install on your computer and commit the lockfile
+- **Uploaded app** (no Git): the install updates the lockfile in `app/`
+
+## Example Output
+
+```bash
+───────────────────────────────────────────────
+[Node] Installing dependencies
+[Node] Package manager: pnpm (pnpm-lock.yaml)
+[Node] Running: pnpm install --frozen-lockfile --config.confirmModulesPurge=false
+[Node] Dependencies installed in 14s.
+───────────────────────────────────────────────
+[Node] Building the app
+[Node] Running: pnpm build
+[Node] Build finished in 32s.
+```
+
+On the next start without changes:
+
+```bash
+[Node] Dependencies are up to date (package.json and lockfile unchanged).
+[Node] Delete app/node_modules to force a fresh install.
+```
+
+## Notes
+
+- Delete `app/node_modules` to force a fresh install
+- The build runs on every start. If it takes long and your code rarely changes, you can also build locally, commit the output and leave `BUILD_CMD` empty
+- One-off commands such as database migrations fit into the build command too: `npm run build && npx prisma migrate deploy`
+- With Yarn Plug'n'Play there is no `node_modules`; start the app with `yarn start` or `yarn node server.js`
