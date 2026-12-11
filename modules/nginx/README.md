@@ -11,6 +11,7 @@ Starts nginx and your Node.js app as the last module and keeps both running unti
 - Warns if the app doesn't listen on its port, and without nginx if it only listens on localhost
 - Stops both cleanly: the panel's stop signal reaches nginx and the app, if one of them exits the other one is stopped too
 - Checks the nginx configuration before starting and shows the errors
+- Passes the real visitor IP on to your app, also behind Cloudflare and your own proxies (see [Real visitor IP](#real-visitor-ip))
 
 ## Configuration
 
@@ -21,6 +22,7 @@ Starts nginx and your Node.js app as the last module and keeps both running unti
 | `NODE_PORT`         | `3000`                 | Internal port of the app behind nginx, passed as `PORT` |
 | `STATIC_DIR`        | `dist`                 | Build output that nginx serves in static mode, relative to `app/` |
 | `NGINX_STATUS`      | `1`                    | `0` = no nginx, the app gets the server port |
+| `NGINX_TRUSTED_IPS` | ``                     | Your own proxies in front of nginx (IPs or CIDR ranges, comma or space separated) |
 | `APP_START_TIMEOUT` | `60`                   | Seconds to wait for the app to listen |
 | `STOP_TIMEOUT`      | `25`                   | Seconds the app gets to shut down before it is terminated |
 | `NGINX_CONF`        | `/home/container/nginx/nginx.conf` | nginx main configuration |
@@ -37,12 +39,23 @@ Starts nginx and your Node.js app as the last module and keeps both running unti
 
 ## Generated files
 
-On every start the module writes two files that nginx includes. Don't edit them, they are overwritten:
+On every start the module writes these files that nginx includes. Don't edit them, they are overwritten:
 
 - `tmp/node-upstream.conf`: the upstream `node_app` with the address and port of your app
 - `tmp/node-mode.conf`: the `location` blocks of `nginx/snippets/node-server.conf` or `nginx/snippets/node-static.conf`
+- `nginx/conf.d/trusted_real_ip.conf`: one `set_real_ip_from` per entry of `NGINX_TRUSTED_IPS`
 
 Your own changes go into `nginx/conf.d/default.conf`, which the auto-updater never overwrites.
+
+## Real visitor IP
+
+nginx passes the visitor IP on to your app in `X-Real-IP` and `X-Forwarded-For`. For requests from a trusted address it takes the visitor IP from `X-Forwarded-For` instead of the connection:
+
+- `127.0.0.1` (Cloudflare Tunnel) and the Docker networks `172.16.0.0/12`: always, set in `nginx/nginx.conf`
+- Cloudflare's IP ranges: with the [Cloudflare IPs module](../cloudflare_ips/README.md) (`CLOUDFLARE_IPS_STATUS=1`), in `nginx/conf.d/cloudflare_real_ip.conf`
+- Your own proxies: `NGINX_TRUSTED_IPS`, in `nginx/conf.d/trusted_real_ip.conf`
+
+Older installs have the real IP lines in the server block of `nginx/conf.d/default.conf` (`real_ip_header CF-Connecting-IP`). The module removes those stock lines on startup, so the global settings apply. Your own `set_real_ip_from` rules in `nginx/conf.d/` stay, but the console warns you: for that server block they replace all of the global ones.
 
 ## Example Output
 

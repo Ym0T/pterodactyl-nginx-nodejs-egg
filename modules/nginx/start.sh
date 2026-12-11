@@ -42,6 +42,7 @@ APP_START_TIMEOUT="${APP_START_TIMEOUT:-60}"
 STOP_TIMEOUT="${STOP_TIMEOUT:-25}"
 NGINX_CONF="${NGINX_CONF:-/home/container/nginx/nginx.conf}"
 NGINX_PREFIX="${NGINX_PREFIX:-/home/container}"
+NGINX_TRUSTED_IPS="${NGINX_TRUSTED_IPS:-}"
 
 # Files included by nginx.conf and the server blocks in nginx/conf.d/ (regenerated on every start)
 MODE_CONF="${NGINX_PREFIX}/tmp/node-mode.conf"
@@ -132,8 +133,61 @@ upstream node_app {
 EOF
 }
 
+# Real visitor IPs: nginx/nginx.conf trusts localhost and the Docker networks in the http block,
+# nginx/conf.d/cloudflare_real_ip.conf (Cloudflare IPs module) and trusted_real_ip.conf add more.
+# set_real_ip_from in a server block replaces all of them for that server block.
+CONF_DIR="${NGINX_PREFIX}/nginx/conf.d"
+TRUSTED_REAL_IP_CONF="${CONF_DIR}/trusted_real_ip.conf"
+
+# The auto-updater keeps nginx/conf.d/default.conf, so older installs still have the stock
+# real_ip lines in their server block. Remove them so the global settings apply.
+migrate_legacy_real_ip() {
+  local conf base
+  for conf in "$CONF_DIR"/*.conf; do
+    [[ -f "$conf" ]] || continue
+    base=$(basename "$conf")
+    case "$base" in
+      trusted_real_ip.conf|cloudflare_real_ip.conf) continue ;;
+    esac
+    if grep -qE '^[[:space:]]*set_real_ip_from[[:space:]]+172\.18\.0\.0/16;' "$conf" \
+      && grep -qE '^[[:space:]]*real_ip_header[[:space:]]+CF-Connecting-IP;' "$conf"; then
+      sed -i -E \
+        -e 's|^([[:space:]]*)set_real_ip_from[[:space:]]+127\.0\.0\.1;[[:space:]]*$|\1# Real IP settings are configured globally in nginx/nginx.conf (and nginx/conf.d/cloudflare_real_ip.conf when enabled)|' \
+        -e '/^[[:space:]]*set_real_ip_from[[:space:]]+172\.18\.0\.0\/16;[[:space:]]*$/d' \
+        -e '/^[[:space:]]*real_ip_header[[:space:]]+CF-Connecting-IP;[[:space:]]*$/d' \
+        -e '/^[[:space:]]*real_ip_recursive[[:space:]]+on;[[:space:]]*$/d' \
+        "$conf"
+      echo -e "${WHITE}[Startup] Removed the old real_ip lines from nginx/conf.d/${base}, the global settings in nginx/nginx.conf apply now${NC}"
+    fi
+    if grep -qE '^[[:space:]]*set_real_ip_from[[:space:]]+' "$conf"; then
+      echo -e "${YELLOW}[Startup] WARNING: nginx/conf.d/${base} has its own set_real_ip_from rules. For its server block they replace the global ones (Docker networks, Cloudflare IPs, NGINX_TRUSTED_IPS).${NC}"
+    fi
+  done
+}
+
+# NGINX_TRUSTED_IPS: your own proxies in front of nginx (IPs or CIDR ranges, comma or space separated)
+write_trusted_ips() {
+  local entries=() ip count=0
+  # read -a splits without expanding wildcards
+  read -r -a entries <<< "${NGINX_TRUSTED_IPS//[,$'\r']/ }"
+  {
+    echo "# Generated on every start by modules/nginx/start.sh from NGINX_TRUSTED_IPS. Do not edit."
+    for ip in "${entries[@]}"; do
+      if [[ "$ip" =~ ^[0-9a-fA-F.:]+(/[0-9]{1,3})?$ ]]; then
+        echo "set_real_ip_from ${ip};"
+        count=$((count + 1))
+      else
+        echo -e "${YELLOW}[Startup] WARNING: NGINX_TRUSTED_IPS: '${ip}' is not an IP address or CIDR range, ignored.${NC}" >&2
+      fi
+    done
+  } > "$TRUSTED_REAL_IP_CONF"
+  (( count == 0 )) || echo -e "${WHITE}[Startup] Trusted proxies from NGINX_TRUSTED_IPS: ${count}${NC}"
+}
+
 if $USE_NGINX; then
-  mkdir -p "${NGINX_PREFIX}/tmp" "${NGINX_PREFIX}/logs"
+  mkdir -p "${NGINX_PREFIX}/tmp" "${NGINX_PREFIX}/logs" "$CONF_DIR"
+  migrate_legacy_real_ip
+  write_trusted_ips
 
   if [[ "$APP_MODE" == "server" ]]; then
     snippet="${SNIPPETS_DIR}/node-server.conf"

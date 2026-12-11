@@ -111,6 +111,16 @@
             "field_type": "text"
         },
         {
+            "name": "Nginx Trusted Proxy IPs",
+            "description": "Only with nginx. IPs or CIDR ranges of your own reverse proxies in front of nginx, comma or space separated (e.g. 192.168.0.0\/24, 10.0.0.0\/8). For requests from these addresses nginx takes the visitor IP from X-Forwarded-For. Localhost and the Docker networks are always trusted.",
+            "env_variable": "NGINX_TRUSTED_IPS",
+            "default_value": "",
+            "user_viewable": true,
+            "user_editable": true,
+            "rules": "nullable|string|max:2000",
+            "field_type": "text"
+        },
+        {
             "name": "Install Dependencies",
             "description": "Install the dependencies in app\/ on startup. The package manager (npm, pnpm, Yarn or Bun) is detected from package.json and the lockfile. Skipped when package.json and the lockfile haven't changed.",
             "env_variable": "NODE_INSTALL",
@@ -228,6 +238,16 @@
             "user_viewable": true,
             "user_editable": true,
             "rules": "nullable|string|regex:\/^[A-Za-z0-9_-]+$\/",
+            "field_type": "text"
+        },
+        {
+            "name": "Enable Cloudflare IPs Module",
+            "description": "Only with nginx. Set to 1 if visitors reach the server port through the Cloudflare proxy (orange cloud): Cloudflare's IP ranges are fetched on every start, so nginx passes the real visitor IP on to your app. Not needed for a Cloudflare Tunnel.\n\n0 = off (default)\n1 = on",
+            "env_variable": "CLOUDFLARE_IPS_STATUS",
+            "default_value": "0",
+            "user_viewable": true,
+            "user_editable": true,
+            "rules": "required|boolean",
             "field_type": "text"
         },
         {

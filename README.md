@@ -29,6 +29,7 @@
 - [Using the Port](#using-the-port)
 - [Static Mode](#static-mode)
 - [Without nginx](#without-nginx)
+- [Real Visitor IP](#real-visitor-ip)
 - [Auto-Update System](#auto-update-system)
 - [Git Module](#git-module)
 - [Cronjob](#cronjob)
@@ -53,6 +54,7 @@
 - ⏰ **Cronjob**: Built-in cron engine for scheduled tasks
 - 🔐 **Certbot**: Let's Encrypt certificates via DNS-01 challenge
 - 🌐 **Cloudflare Tunnel**: Secure tunnel with token validation
+- 🛡️ **Real visitor IP**: Cloudflare's IP ranges updated automatically, your own proxies through `NGINX_TRUSTED_IPS`
 - 🧹 **LogCleaner**: Cleans `/tmp` and old logs on startup
 - 🖥️ **Multi-arch support**: AMD64 & ARM64
 
@@ -67,7 +69,7 @@
                        └───────────────────────────────────────────────────┘
 ```
 
-On every start the egg runs, in this order: log cleanup, auto-update, `git pull`, Certbot, Cloudflare Tunnel and cron (each if enabled), the dependency install and your build command. Then it starts your app, waits until it listens, and starts nginx in front of it.
+On every start the egg runs, in this order: log cleanup, auto-update, `git pull`, Certbot, Cloudflare IPs, Cloudflare Tunnel and cron (each if enabled), the dependency install and your build command. Then it starts your app, waits until it listens, and starts nginx in front of it.
 
 nginx listens on the port of your server allocation. Your app listens on an internal port (`NODE_PORT`, default `3000`) that it gets in the `PORT` environment variable. You don't need a second allocation for it.
 
@@ -149,6 +151,7 @@ With pnpm, Yarn or Bun use their commands instead (`pnpm build`, `yarn build`, `
 | `STATIC_CACHE_DIRS` | `` | Static mode: folders with hashed file names that browsers may cache for a year, e.g. `assets` |
 | `NODE_PORT` | `3000` | Internal port of your app behind nginx (passed as `PORT`) |
 | `NGINX_STATUS` | `1` | `0`: no nginx, your app listens on the server port itself |
+| `NGINX_TRUSTED_IPS` | `` | Your own reverse proxies in front of nginx (IPs or CIDR ranges), see [Real Visitor IP](#real-visitor-ip) |
 | `NODE_INSTALL` | `1` | Install the dependencies on startup |
 | `NODE_ENV` | `production` | Environment of your app |
 | `GIT_REPO` | `` | Git repository that gets cloned into `app/` on installation (optional) |
@@ -173,6 +176,7 @@ With pnpm, Yarn or Bun use their commands instead (`pnpm build`, `yarn build`, `
 | `CERTBOT_FORCE_RENEWAL` | `0` | Renew the certificate even if it is still valid |
 | `CLOUDFLARED_STATUS` | `0` | Enable Cloudflare Tunnel |
 | `CLOUDFLARED_TOKEN` | `` | Cloudflare Tunnel token |
+| `CLOUDFLARE_IPS_STATUS` | `0` | Fetch Cloudflare's IP ranges on startup, for the Cloudflare proxy (orange cloud) |
 | `LOGCLEANER_STATUS` | `1` | Enable log cleanup |
 
 <br>
@@ -230,6 +234,24 @@ Single page applications and static site generators don't need a Node.js process
 ## Without nginx
 
 If you don't want nginx, set `NGINX_STATUS` to `0`. Your app then gets the server port in `PORT` and has to listen on all addresses (`0.0.0.0` or `::`), not only on `localhost`. The console warns you if it doesn't. Static mode needs nginx.
+
+<br>
+
+## Real Visitor IP
+
+nginx passes the visitor IP on to your app (`X-Real-IP`, `X-Forwarded-For`), also when there is a proxy in front of it. It only takes the IP from `X-Forwarded-For` for requests from addresses it trusts:
+
+| In front of nginx | What to set |
+|-------------------|-------------|
+| Nothing, visitors connect to the server port | Nothing |
+| Cloudflare Tunnel (`CLOUDFLARED_STATUS=1`) | Nothing, the tunnel connects from `127.0.0.1`, which is always trusted |
+| Another container in a Docker network | Nothing, `172.16.0.0/12` is always trusted |
+| Cloudflare proxy (orange cloud) on your server port | `CLOUDFLARE_IPS_STATUS=1`: Cloudflare's IP ranges are fetched on every start |
+| Your own reverse proxy | Its IP or range in `NGINX_TRUSTED_IPS`, e.g. `192.168.0.10, 10.0.0.0/8` |
+
+These settings are global, in `nginx/nginx.conf`. Older installs have real IP lines in the server block of `nginx/conf.d/default.conf`; they are removed automatically on startup. Don't add `set_real_ip_from` to your server block: there it replaces all of the global rules, the console warns you about it.
+
+In your app, trust nginx only, like `app.set('trust proxy', 'loopback')` in Express. Without nginx (`NGINX_STATUS=0`) your app gets the connections itself and has to handle proxy headers on its own.
 
 <br>
 
@@ -378,6 +400,7 @@ What gets cleaned: everything in `/home/container/tmp/` and `*.log` files in `/h
 ├── modules/
 │   ├── autoupdate/     # Auto-update module
 │   ├── certbot/        # SSL certificate module
+│   ├── cloudflare_ips/ # Cloudflare IP ranges for the real visitor IP
 │   ├── cloudflared/    # Cloudflare Tunnel module
 │   ├── cron/           # Cron engine
 │   ├── git/            # Git pull on startup
