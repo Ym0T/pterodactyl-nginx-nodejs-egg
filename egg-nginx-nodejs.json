@@ -10,9 +10,9 @@
     "description": "Pterodactyl Egg for Node.js web applications behind nginx, with Git deployment, cron jobs, Let's Encrypt certificates, Cloudflare Tunnels, signed automatic updates and log management.\n\nFeatures:\n- Node.js 22, 24 and 26 with npm, pnpm, Yarn (Corepack) and Bun\n- nginx in front of your app: WebSockets, gzip, real visitor IPs, HTTPS with your certificate\n- Server mode (Express, Next.js, Nuxt, NestJS, ...) or static mode (Vite, React, Vue, Angular, ...)\n- Dependencies installed and app built on startup\n- Optional: no nginx, the app listens on the server port itself\n- Git module, cron jobs, Certbot (DNS-01), Cloudflare Tunnel, auto-updates, log cleanup\n- AMD64 & ARM64",
     "features": null,
     "docker_images": {
-        "Node.js 24 (LTS)": "ghcr.io\/ym0t\/pterodactyl-nginx-nodejs-egg:24-latest",
-        "Node.js 26 (LTS)": "ghcr.io\/ym0t\/pterodactyl-nginx-nodejs-egg:26-latest",
-        "Node.js 22 (LTS, end of life April 2027)": "ghcr.io\/ym0t\/pterodactyl-nginx-nodejs-egg:22-latest"
+        "Node.js 24 LTS": "ghcr.io\/ym0t\/pterodactyl-nginx-nodejs-egg:24-latest",
+        "Node.js 26 LTS": "ghcr.io\/ym0t\/pterodactyl-nginx-nodejs-egg:26-latest",
+        "Node.js 22 LTS - EOL April 2027": "ghcr.io\/ym0t\/pterodactyl-nginx-nodejs-egg:22-latest"
     },
     "file_denylist": [],
     "startup": ".\/start-modules.sh",
