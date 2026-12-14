@@ -17,6 +17,7 @@ Installs the dependencies of your app and builds it on every start, before nginx
 | Env Variable    | Default                | Description |
 |-----------------|------------------------|-------------|
 | `NODE_INSTALL`  | `1`                    | Install the dependencies on startup |
+| `INSTALL_CMD`   | ``                     | Own install command, see below. Empty = detected automatically |
 | `BUILD_CMD`     | ``                     | Command that builds the app, e.g. `npm run build`. Empty = no build |
 | `NODE_ENV`      | `production`           | Passed to the build and the app (not to the install, see above) |
 | `APP_DIR`       | `/home/container/app`  | Folder of your app |
@@ -32,6 +33,22 @@ Installs the dependencies of your app and builds it on every start, before nginx
 
 pnpm and Yarn come through Corepack: the version from `packageManager` is downloaded on first use and cached in `/home/container/.cache`.
 
+## Own install command
+
+Set `INSTALL_CMD` if the automatic command doesn't fit your project:
+
+| Example | Use |
+|---------|-----|
+| `npm ci --ignore-scripts` | Don't run the install scripts of packages |
+| `npm ci --legacy-peer-deps` | Install despite conflicting peer dependencies |
+| `pnpm install --frozen-lockfile --filter my-app...` | Install only one app of a monorepo |
+
+- It runs in `APP_DIR` instead of the automatic command, without `NODE_ENV` like the automatic one
+- There is **no fallback**: if it fails, nothing else is tried, so options such as `--ignore-scripts` are never dropped
+- It still needs a `package.json` and `NODE_INSTALL=1`, and runs only when something has changed (including the command itself)
+- `--ignore-scripts` also skips packages that need their scripts to work, e.g. some native addons
+- With an app from Git, the lockfile is kept as it is in your repository
+
 ## When the install or the build fails
 
 The error is shown in the console. Whether the server still starts depends on what is left from before:
@@ -44,7 +61,7 @@ The site stays on the previous version until an install and a build succeed agai
 
 ## When the lockfile is out of sync
 
-If `package.json` was changed without updating the lockfile, the install from the lockfile fails. The module then retries without the lockfile check (e.g. `npm install`) and prints a warning, so the server still starts.
+This applies to the automatic install, not to `INSTALL_CMD`. If `package.json` was changed without updating the lockfile, the install from the lockfile fails. The module then retries without the lockfile check (e.g. `npm install`) and prints a warning, so the server still starts.
 
 - **App from Git** (`app/.git` exists): the lockfile in `app/` is put back as it is in your repository after the install, and a lockfile the install created without one in the repository is removed. `app/` stays identical to your repository, so `git pull` keeps working. Fix the lockfile in your repository: run the install on your computer and commit the lockfile
 - **Uploaded app** (no Git): the install updates the lockfile in `app/`

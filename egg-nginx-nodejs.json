@@ -131,6 +131,16 @@
             "field_type": "text"
         },
         {
+            "name": "Install Command",
+            "description": "Own command to install the dependencies, e.g. npm ci --ignore-scripts. Runs in app\/ instead of the automatic install, without a fallback if it fails. Leave empty to detect it automatically. Only used with Install Dependencies = 1.",
+            "env_variable": "INSTALL_CMD",
+            "default_value": "",
+            "user_viewable": true,
+            "user_editable": true,
+            "rules": "nullable|string|max:255",
+            "field_type": "text"
+        },
+        {
             "name": "NODE_ENV",
             "description": "Environment of your app. Use production unless you know you need something else.",
             "env_variable": "NODE_ENV",

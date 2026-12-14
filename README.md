@@ -133,7 +133,7 @@ Your app lives in `app/`. All commands run there.
 | Docusaurus | `npm run build` | `build` |
 | VitePress | `npm run docs:build` | `docs/.vitepress/dist` |
 
-With pnpm, Yarn or Bun use their commands instead (`pnpm build`, `yarn build`, `bun run build`). The install itself is done by the egg, see [modules/node](modules/node/README.md).
+With pnpm, Yarn or Bun use their commands instead (`pnpm build`, `yarn build`, `bun run build`). The install itself is done by the egg (or by your own `INSTALL_CMD`), see [modules/node](modules/node/README.md).
 
 <br>
 
@@ -153,6 +153,7 @@ With pnpm, Yarn or Bun use their commands instead (`pnpm build`, `yarn build`, `
 | `NGINX_STATUS` | `1` | `0`: no nginx, your app listens on the server port itself |
 | `NGINX_TRUSTED_IPS` | `` | Your own reverse proxies in front of nginx (IPs or CIDR ranges), see [Real Visitor IP](#real-visitor-ip) |
 | `NODE_INSTALL` | `1` | Install the dependencies on startup |
+| `INSTALL_CMD` | `` | Own install command, e.g. `npm ci --ignore-scripts`. Empty = detected automatically |
 | `NODE_ENV` | `production` | Environment of your app |
 | `GIT_REPO` | `` | Git repository that gets cloned into `app/` on installation (optional) |
 | `GIT_BRANCH` | `` | Branch to clone and pull, empty for the default branch |

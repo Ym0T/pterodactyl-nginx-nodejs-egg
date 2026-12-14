@@ -20,6 +20,9 @@ enabled() { [[ "$1" =~ ^(true|1)$ ]]; }
 # Configuration via environment variables
 APP_DIR="${APP_DIR:-/home/container/app}"
 NODE_INSTALL="${NODE_INSTALL:-true}"
+INSTALL_CMD="${INSTALL_CMD:-}"
+# Only blanks count as not set
+[[ -n "${INSTALL_CMD//[[:space:]]/}" ]] || INSTALL_CMD=""
 BUILD_CMD="${BUILD_CMD:-}"
 APP_MODE="${APP_MODE:-server}"
 STATIC_DIR="${STATIC_DIR:-dist}"
@@ -84,6 +87,8 @@ install_fingerprint() {
   local file
   {
     echo "manager=$1 abi=$(node -p 'process.versions.modules') arch=$(uname -m) dir=${APP_DIR}"
+    # Only added when set, so existing installs keep their fingerprint
+    [[ -z "$INSTALL_CMD" ]] || echo "cmd=${INSTALL_CMD}"
     for file in package.json "$2" .npmrc .yarnrc.yml pnpm-workspace.yaml bunfig.toml; do
       if [[ -n "$file" && -f "$file" ]]; then
         echo "== ${file}"
@@ -138,6 +143,7 @@ run_install() {
   # lockfile would make the next git pull fail, so no update would arrive anymore
   local git_checkout=false
   [[ -e .git ]] && git_checkout=true
+  local shown="${INSTALL_CMD:-${LOOSE_CMD[*]}}"
 
   if (( ${#FROZEN_CMD[@]} )); then
     echo -e "${WHITE}[Node] Running: ${FROZEN_CMD[*]}${NC}"
@@ -159,7 +165,7 @@ run_install() {
     cp -p "$lockfile" "$backup"
   fi
 
-  echo -e "${WHITE}[Node] Running: ${LOOSE_CMD[*]}${NC}"
+  echo -e "${WHITE}[Node] Running: ${shown}${NC}"
   env -u NODE_ENV "${LOOSE_CMD[@]}" || rc=$?
 
   if $git_checkout; then
@@ -217,7 +223,14 @@ else
     echo -e "${GREEN}[Node] Dependencies are up to date (package.json and lockfile unchanged).${NC}"
     echo -e "${WHITE}[Node] Delete app/node_modules to force a fresh install.${NC}"
   else
-    set_install_commands "$manager" "$lockfile"
+    if [[ -n "$INSTALL_CMD" ]]; then
+      # No fallback for an own command: a plain install would drop its options,
+      # e.g. --ignore-scripts
+      FROZEN_CMD=()
+      LOOSE_CMD=(bash -c "$INSTALL_CMD")
+    else
+      set_install_commands "$manager" "$lockfile"
+    fi
     # Remove the old state first, so an aborted install is retried on the next start
     rm -f "$INSTALL_STATE_FILE"
     started=$SECONDS
