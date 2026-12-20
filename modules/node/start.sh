@@ -133,6 +133,13 @@ set_install_commands() {
   return 0
 }
 
+# Run a command without a terminal: no stdin and the output through a pipe.
+# Spinners and progress bars (VitePress, Vite, npm) otherwise hang or garble the
+# panel console when they talk to the TTY directly. The exit code is kept.
+run_piped() {
+  ( set -o pipefail; "$@" 2>&1 </dev/null | cat )
+}
+
 # Run the install. NODE_ENV is removed for it: with NODE_ENV=production the
 # package managers skip devDependencies, and the build usually needs them.
 # Usage: run_install <package manager> <lockfile or empty>
@@ -147,7 +154,7 @@ run_install() {
 
   if (( ${#FROZEN_CMD[@]} )); then
     echo -e "${WHITE}[Node] Running: ${FROZEN_CMD[*]}${NC}"
-    if env -u NODE_ENV "${FROZEN_CMD[@]}"; then
+    if run_piped env -u NODE_ENV "${FROZEN_CMD[@]}"; then
       return 0
     fi
     echo -e "${YELLOW}[Node] The install from the lockfile failed. Usually package.json and the lockfile are out of sync.${NC}"
@@ -166,7 +173,7 @@ run_install() {
   fi
 
   echo -e "${WHITE}[Node] Running: ${shown}${NC}"
-  env -u NODE_ENV "${LOOSE_CMD[@]}" || rc=$?
+  run_piped env -u NODE_ENV "${LOOSE_CMD[@]}" || rc=$?
 
   if $git_checkout; then
     if [[ -n "$lockfile" ]]; then
@@ -258,7 +265,7 @@ if [[ -n "${BUILD_CMD//[[:space:]]/}" ]]; then
   header "Building the app"
   echo -e "${WHITE}[Node] Running: ${BUILD_CMD}${NC}"
   started=$SECONDS
-  if bash -c "$BUILD_CMD"; then
+  if run_piped bash -c "$BUILD_CMD"; then
     mkdir -p "$NODE_STATE_DIR"
     touch "$BUILD_STATE_FILE"
     echo -e "${GREEN}[Node] Build finished in $((SECONDS - started))s.${NC}"

@@ -42,7 +42,7 @@
         },
         {
             "name": "Build Command",
-            "description": "Runs in app\/ on every start after the dependencies are installed, e.g. npm run build. Leave empty to skip.\n\nA failing build stops the server start.",
+            "description": "Runs in app\/ on every start after the dependencies are installed, e.g. npm run build. Leave empty to skip.\n\nIf the build fails, the previous build stays online. Without one, the server does not start.",
             "env_variable": "BUILD_CMD",
             "default_value": "",
             "user_viewable": true,

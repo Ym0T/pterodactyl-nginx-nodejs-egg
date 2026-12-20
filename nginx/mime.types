@@ -24,8 +24,13 @@ types {
     image/x-ms-bmp                        bmp;
     image/svg+xml                         svg svgz;
     image/webp                            webp;
+    image/avif                            avif;
 
     application/font-woff                 woff;
+    font/woff2                            woff2;
+    font/ttf                              ttf;
+    font/otf                              otf;
+    application/manifest+json             webmanifest;
     application/java-archive              jar war ear;
     application/json                      json;
     application/mac-binhex40              hqx;
