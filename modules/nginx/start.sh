@@ -147,7 +147,17 @@ migrate_legacy_real_ip() {
     [[ -f "$conf" ]] || continue
     base=$(basename "$conf")
     case "$base" in
-      trusted_real_ip.conf|cloudflare_real_ip.conf) continue ;;
+      trusted_real_ip.conf) continue ;;
+      cloudflare_real_ip.conf)
+        if grep -qE '^[[:space:]]*(real_ip_header|real_ip_recursive)[[:space:]]+' "$conf"; then
+          sed -i -E \
+            -e '/^[[:space:]]*real_ip_header[[:space:]]+/d' \
+            -e '/^[[:space:]]*real_ip_recursive[[:space:]]+/d' \
+            "$conf"
+          echo -e "${WHITE}[Startup] Removed legacy real_ip_header/real_ip_recursive from nginx/conf.d/${base}${NC}"
+        fi
+        continue
+        ;;
     esac
     if grep -qE '^[[:space:]]*set_real_ip_from[[:space:]]+172\.18\.0\.0/16;' "$conf" \
       && grep -qE '^[[:space:]]*real_ip_header[[:space:]]+CF-Connecting-IP;' "$conf"; then
